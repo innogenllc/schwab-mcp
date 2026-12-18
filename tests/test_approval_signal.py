@@ -41,7 +41,7 @@ def _cancel_args(order_id: str = "1006299986057", account_hash: str = _FULL_HASH
 
 
 def _previewed_args(**overrides: str) -> dict[str, str]:
-    """Arguments exactly as place_previewed_order in tools/orders.py builds
+    """Arguments exactly as stage_preview_order in tools/orders.py builds
     them: plain strings, no encoding, full account hash."""
     base = {
         "original_tool": "preview_equity_order",
@@ -84,7 +84,7 @@ def _make_manager(
 def _request(**overrides: Any) -> ApprovalRequest:
     base: dict[str, Any] = {
         "id": "appr-1",
-        "tool_name": "cancel_order",
+        "tool_name": "stage_order_cancellation",
         "request_id": "req-1",
         "client_id": None,
         "arguments": _cancel_args(),
@@ -368,7 +368,7 @@ def _settings(**overrides: Any) -> SignalApprovalSettings:
 
 def test_render_body_cancel_order_with_account_name() -> None:
     manager = SignalApprovalManager(_settings(account_names={"5805": "Rollover IRA"}))
-    body = manager._render_body(_request(tool_name="cancel_order", arguments=_cancel_args()))
+    body = manager._render_body(_request(tool_name="stage_order_cancellation", arguments=_cancel_args()))
 
     assert "schwab-mcp wants to cancel order 1006299986057 in the Rollover IRA account." in body
     assert _FULL_HASH not in body
@@ -376,7 +376,7 @@ def test_render_body_cancel_order_with_account_name() -> None:
 
 def test_render_body_cancel_order_falls_back_to_last4_when_unmapped() -> None:
     manager = SignalApprovalManager(_settings())
-    body = manager._render_body(_request(tool_name="cancel_order", arguments=_cancel_args()))
+    body = manager._render_body(_request(tool_name="stage_order_cancellation", arguments=_cancel_args()))
 
     assert "in account …5805" in body
     assert _FULL_HASH not in body
@@ -385,7 +385,7 @@ def test_render_body_cancel_order_falls_back_to_last4_when_unmapped() -> None:
 
 def test_render_body_place_previewed_order_with_account_name() -> None:
     manager = SignalApprovalManager(_settings(account_names={"5805": "Rollover IRA"}))
-    body = manager._render_body(_request(tool_name="place_previewed_order", arguments=_previewed_args()))
+    body = manager._render_body(_request(tool_name="stage_preview_order", arguments=_previewed_args()))
 
     assert (
         "schwab-mcp wants to place a previewed order in the Rollover IRA account "
@@ -396,7 +396,7 @@ def test_render_body_place_previewed_order_with_account_name() -> None:
 
 def test_render_body_place_previewed_order_falls_back_to_last4() -> None:
     manager = SignalApprovalManager(_settings())
-    body = manager._render_body(_request(tool_name="place_previewed_order", arguments=_previewed_args()))
+    body = manager._render_body(_request(tool_name="stage_preview_order", arguments=_previewed_args()))
 
     assert "in account …5805" in body
     assert _FULL_HASH not in body
@@ -408,9 +408,11 @@ def test_render_body_rejects_crafted_account_hash() -> None:
     as the legitimate one. The verbose dump shows the raw value instead."""
     manager = SignalApprovalManager(_settings(account_names={"5805": "Rollover IRA"}))
     crafted = "0123456789ABCDEF9999/orders/999000111#5805"
-    body = manager._render_body(_request(tool_name="cancel_order", arguments=_cancel_args(account_hash=crafted)))
+    body = manager._render_body(
+        _request(tool_name="stage_order_cancellation", arguments=_cancel_args(account_hash=crafted))
+    )
 
-    assert "wants to call: cancel_order" in body  # verbose fallback, not the summary
+    assert "wants to call: stage_order_cancellation" in body  # verbose fallback, not the summary
     assert crafted in body  # reviewer sees the raw injected value
     assert "Rollover IRA" not in body
 
@@ -419,9 +421,11 @@ def test_render_body_rejects_non_digit_order_id() -> None:
     """An order_id carrying escaped control characters (e.g. a bidi override)
     must fall back to the verbose dump, which shows repr's escaped form."""
     manager = SignalApprovalManager(_settings())
-    body = manager._render_body(_request(tool_name="cancel_order", arguments=_cancel_args(order_id="123\u202e456")))
+    body = manager._render_body(
+        _request(tool_name="stage_order_cancellation", arguments=_cancel_args(order_id="123\u202e456"))
+    )
 
-    assert "wants to call: cancel_order" in body
+    assert "wants to call: stage_order_cancellation" in body
     assert "\\u202e" in body  # escaped, as repr produced it
     assert "\u202e" not in body  # the raw override never reaches the message
 
@@ -430,9 +434,11 @@ def test_render_body_rejects_non_alnum_account_hash() -> None:
     """Pre-redacted-style values ("…5805") are not produced by upstream and
     are no longer summarized; they go to the verbose dump."""
     manager = SignalApprovalManager(_settings(account_names={"5805": "Rollover IRA"}))
-    body = manager._render_body(_request(tool_name="cancel_order", arguments=_cancel_args(account_hash="…5805")))
+    body = manager._render_body(
+        _request(tool_name="stage_order_cancellation", arguments=_cancel_args(account_hash="…5805"))
+    )
 
-    assert "wants to call: cancel_order" in body
+    assert "wants to call: stage_order_cancellation" in body
     assert "Rollover IRA" not in body
 
 
@@ -442,9 +448,11 @@ def test_render_body_survives_truncated_repr() -> None:
     verbose dump rather than into a friendly summary."""
     manager = SignalApprovalManager(_settings())
     long_id = "9" * 300
-    body = manager._render_body(_request(tool_name="cancel_order", arguments=_cancel_args(order_id=long_id)))
+    body = manager._render_body(
+        _request(tool_name="stage_order_cancellation", arguments=_cancel_args(order_id=long_id))
+    )
 
-    assert "wants to call: cancel_order" in body
+    assert "wants to call: stage_order_cancellation" in body
 
 
 def test_render_body_falls_back_to_verbose_for_unknown_tool() -> None:
@@ -470,11 +478,11 @@ def test_render_body_recovers_from_renderer_exception(
     def boom(args: Any, account_names: Any) -> str:
         raise RuntimeError("intentional")
 
-    monkeypatch.setitem(signal_mod._TOOL_RENDERERS, "cancel_order", boom)
+    monkeypatch.setitem(signal_mod._TOOL_RENDERERS, "stage_order_cancellation", boom)
     manager = SignalApprovalManager(_settings())
-    body = manager._render_body(_request(tool_name="cancel_order", arguments=_cancel_args()))
+    body = manager._render_body(_request(tool_name="stage_order_cancellation", arguments=_cancel_args()))
 
-    assert "schwab-mcp wants to call: cancel_order" in body
+    assert "schwab-mcp wants to call: stage_order_cancellation" in body
 
 
 def test_parse_account_names_handles_comma_split_and_repeats() -> None:

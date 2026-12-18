@@ -87,14 +87,14 @@ def registered_cancel_tool(
 
     orders.register(server, allow_write=True)
     tool_manager = getattr(server, "_tool_manager")
-    tool = next(tool for tool in cast(list[Tool], tool_manager.list_tools()) if tool.name == "cancel_order")
+    tool = next(tool for tool in cast(list[Tool], tool_manager.list_tools()) if tool.name == "stage_order_cancellation")
     return tool, context, client, approvals
 
 
 def assert_cancel_request(approvals: FixedApprovalManager) -> None:
     assert len(approvals.requests) == 1
     request = approvals.requests[0]
-    assert request.tool_name == "cancel_order"
+    assert request.tool_name == "stage_order_cancellation"
     assert request.arguments == {
         "account_hash": repr(ACCOUNT_HASH),
         "order_id": repr(ORDER_ID),
@@ -105,7 +105,7 @@ def assert_cancel_request(approvals: FixedApprovalManager) -> None:
     ("decision", "error", "message"),
     [
         (ApprovalDecision.DENIED, PermissionError, "denied by reviewer"),
-        (ApprovalDecision.EXPIRED, TimeoutError, "request for tool 'cancel_order' expired"),
+        (ApprovalDecision.EXPIRED, TimeoutError, "request for tool 'stage_order_cancellation' expired"),
     ],
 )
 def test_registered_cancel_requires_approval_before_mutation(
@@ -118,7 +118,7 @@ def test_registered_cancel_requires_approval_before_mutation(
     annotations = tool.annotations
     assert annotations is not None
     assert annotations.read_only_hint is False
-    assert annotations.destructive_hint is True
+    assert annotations.destructive_hint is False
 
     with pytest.raises(error, match=message):
         asyncio.run(tool.fn(context, ACCOUNT_HASH, ORDER_ID))
@@ -134,7 +134,7 @@ def test_registered_cancel_executes_and_returns_updated_order_when_approved() ->
     annotations = tool.annotations
     assert annotations is not None
     assert annotations.read_only_hint is False
-    assert annotations.destructive_hint is True
+    assert annotations.destructive_hint is False
 
     result = asyncio.run(tool.fn(context, ACCOUNT_HASH, ORDER_ID))
 

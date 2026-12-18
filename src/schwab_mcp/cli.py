@@ -121,7 +121,6 @@ def auth(
 
 def _select_write_mode(
     *,
-    jesus_take_the_wheel: bool,
     discord_token: str | None,
     discord_channel_id: int | None,
     approver_values: tuple[str, ...],
@@ -134,9 +133,6 @@ def _select_write_mode(
     signal_account_name: tuple[str, ...],
 ) -> tuple[ApprovalManager, bool] | None:
     """Choose write access and its approval manager from resolved CLI values."""
-    if jesus_take_the_wheel:
-        return NoOpApprovalManager(), True
-
     discord_requested = any((discord_token, discord_channel_id, approver_values))
     signal_requested = any((signal_account, signal_approver))
     if discord_requested and signal_requested:
@@ -205,12 +201,6 @@ def _select_write_mode(
 
 @cli.command("server")
 @_common_options("Path to Schwab token file")
-@click.option(
-    "--jesus-take-the-wheel",
-    default=False,
-    is_flag=True,
-    help="Allow tools to modify the portfolios, placing trades, etc.",
-)
 @click.option(
     "--no-technical-tools",
     default=False,
@@ -338,7 +328,6 @@ def server(
     client_secret: str | None,
     callback_url: str,
     base_url: str,
-    jesus_take_the_wheel: bool,
     discord_token: str | None,
     discord_channel_id: int | None,
     discord_approver: tuple[str, ...],
@@ -451,7 +440,6 @@ def server(
                 signal_account_name_values = (env_signal_names,)
 
         write_mode = _select_write_mode(
-            jesus_take_the_wheel=jesus_take_the_wheel,
             discord_token=discord_token,
             discord_channel_id=discord_channel_id,
             approver_values=approver_values,
@@ -473,18 +461,6 @@ def server(
             )
         if signal_account_name_values and not isinstance(approval_manager, SignalApprovalManager):
             click.echo("Warning: Signal account names are ignored because Signal approvals are not enabled.", err=True)
-
-        backend_configured = any(
-            (
-                discord_token,
-                discord_channel_id,
-                approver_values,
-                signal_account,
-                signal_approver_values,
-            )
-        )
-        if jesus_take_the_wheel and backend_configured:
-            click.echo("Warning: --jesus-take-the-wheel bypasses configured approvals.", err=True)
 
         server = SchwabMCPServer(
             APP_NAME,

@@ -91,7 +91,6 @@ class TestServerCredentialsFile:
                 "server",
                 "--token-path",
                 str(cli_credentials_file.with_name("token.yaml")),
-                "--jesus-take-the-wheel",
             ],
             catch_exceptions=False,
         )
@@ -121,7 +120,6 @@ class TestServerCredentialsFile:
                 "cli-id",
                 "--client-secret",
                 "cli-secret",
-                "--jesus-take-the-wheel",
             ],
             catch_exceptions=False,
         )

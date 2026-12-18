@@ -109,7 +109,7 @@ def test_replacement_uses_immutable_preview_and_exact_bound_target(monkeypatch: 
     )
     replacement["quantity"] = 999
 
-    placed = run(orders.replace_previewed_order(ctx, "account-opaque", result["preview_id"]))
+    placed = run(orders.stage_replacement_order(ctx, "account-opaque", result["preview_id"]))
 
     assert placed == {
         "orderId": "replaced-10",
@@ -182,7 +182,7 @@ def test_approval_summary_matches_canonical_price_and_settings(
     monkeypatch.setattr(orders, "call", call_fake_client)
     preview = run(orders.preview_replacement_order(ctx, "account", "target", cast(orders._OrderDescInput, replacement)))
 
-    run(orders.replace_previewed_order(ctx, "account", preview["preview_id"]))
+    run(orders.stage_replacement_order(ctx, "account", preview["preview_id"]))
 
     assert approval_manager.requests[0].arguments["order_summary"] == expected_summary
 
@@ -213,11 +213,11 @@ def test_wrong_account_does_not_consume_replacement_preview(monkeypatch: pytest.
     )
 
     with pytest.raises(ValueError, match="Account hash mismatch"):
-        run(orders.replace_previewed_order(ctx, "other-account", result["preview_id"]))
+        run(orders.stage_replacement_order(ctx, "other-account", result["preview_id"]))
     assert approval_manager.requests == []
     assert client.replacement_payload is None
     assert client.replacement_calls == 0
-    run(orders.replace_previewed_order(ctx, "account-opaque", result["preview_id"]))
+    run(orders.stage_replacement_order(ctx, "account-opaque", result["preview_id"]))
     assert len(approval_manager.requests) == 1
 
 
@@ -230,11 +230,11 @@ def test_wrong_operation_preserves_replacement_preview_for_replace(monkeypatch: 
     result = run(orders.preview_replacement_order(ctx, "account", "target", replacement_description()))
 
     with pytest.raises(ValueError, match="operation mismatch"):
-        run(orders.place_previewed_order(ctx, "account", result["preview_id"]))
+        run(orders.stage_preview_order(ctx, "account", result["preview_id"]))
     assert approval_manager.requests == []
     assert client.replacement_payload is None
 
-    run(orders.replace_previewed_order(ctx, "account", result["preview_id"]))
+    run(orders.stage_replacement_order(ctx, "account", result["preview_id"]))
     assert len(approval_manager.requests) == 1
     assert client.replacement_payload is not None
     assert client.replacement_payload["order_id"] == "target"
@@ -259,10 +259,10 @@ def test_wrong_operation_preserves_placement_preview_for_place(monkeypatch: pyte
     )
 
     with pytest.raises(ValueError, match="operation mismatch"):
-        run(orders.replace_previewed_order(ctx, "account", result["preview_id"]))
+        run(orders.stage_replacement_order(ctx, "account", result["preview_id"]))
     assert approval_manager.requests == []
     assert client.place_calls == 0
-    run(orders.place_previewed_order(ctx, "account", result["preview_id"]))
+    run(orders.stage_preview_order(ctx, "account", result["preview_id"]))
     assert len(approval_manager.requests) == 1
     assert client.place_calls == 1
     assert client.replacement_calls == 0
@@ -287,11 +287,11 @@ def test_unavailable_preview_has_no_approval_or_write(monkeypatch: pytest.Monkey
     elif failure == "expired":
         now[0] += 601
     else:
-        run(orders.replace_previewed_order(ctx, "account", preview_id))
+        run(orders.stage_replacement_order(ctx, "account", preview_id))
         client.replacement_payload = None
 
     with pytest.raises(ValueError, match="not found or expired"):
-        run(orders.replace_previewed_order(ctx, "account", preview_id))
+        run(orders.stage_replacement_order(ctx, "account", preview_id))
     assert len(approval_manager.requests) == (1 if failure == "reused" else 0)
     assert client.replacement_payload is None
     assert client.replacement_calls == (1 if failure == "reused" else 0)
@@ -317,12 +317,12 @@ def test_failed_approval_consumes_preview_without_writing(
     result = run(orders.preview_replacement_order(ctx, "account", "target", replacement_description()))
 
     with pytest.raises(expected_error):
-        run(orders.replace_previewed_order(ctx, "account", result["preview_id"]))
+        run(orders.stage_replacement_order(ctx, "account", result["preview_id"]))
     assert len(approval_manager.requests) == 1
     assert client.replacement_payload is None
     assert client.replacement_calls == 0
     with pytest.raises(ValueError, match="not found or expired"):
-        run(orders.replace_previewed_order(ctx, "account", result["preview_id"]))
+        run(orders.stage_replacement_order(ctx, "account", result["preview_id"]))
     assert len(approval_manager.requests) == 1
 
 
@@ -343,11 +343,11 @@ def test_concurrent_reuse_has_one_approval_and_admission_survives_expiry(
     async def scenario() -> None:
         approval_manager.entered = asyncio.Event()
         approval_manager.release = asyncio.Event()
-        pending = asyncio.create_task(orders.replace_previewed_order(ctx, "account", result["preview_id"]))
+        pending = asyncio.create_task(orders.stage_replacement_order(ctx, "account", result["preview_id"]))
         try:
             await asyncio.wait_for(approval_manager.entered.wait(), timeout=1)
             with pytest.raises(ValueError, match="not found or expired"):
-                await asyncio.wait_for(orders.replace_previewed_order(ctx, "account", result["preview_id"]), timeout=1)
+                await asyncio.wait_for(orders.stage_replacement_order(ctx, "account", result["preview_id"]), timeout=1)
             assert client.replacement_payload is None
             now[0] += 601
             approval_manager.release.set()
@@ -446,7 +446,7 @@ def test_malicious_cancel_identifiers_fail_before_approval_or_http(account_hash:
         ctx.schwab.approval_manager = approval_manager
         try:
             with pytest.raises(ValueError):
-                await orders.cancel_order(ctx, account_hash, order_id)
+                await orders.stage_order_cancellation(ctx, account_hash, order_id)
         finally:
             await session.aclose()
         assert approval_manager.requests == []
@@ -475,7 +475,7 @@ def test_valid_identifiers_are_preserved_in_schwab_http_requests() -> None:
         ctx.schwab.approval_manager = approval_manager
         try:
             await orders.preview_equity_order(ctx, "HASH_123-abc", "AAPL", 1, "BUY", "MARKET")
-            await orders.cancel_order(ctx, "HASH_123-abc", "order_123")
+            await orders.stage_order_cancellation(ctx, "HASH_123-abc", "order_123")
         finally:
             await session.aclose()
 

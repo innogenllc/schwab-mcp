@@ -43,13 +43,15 @@ ORDER_STATUSES: dict[str, Any] = {
 
 ORDER_TYPES: dict[str, Any] = {
     "workflow": (
-        "All order placement is two-step: call the matching preview_* tool "
-        "(e.g. preview_equity_order) to get a preview_id and Schwab's "
-        "projected order details, then call place_previewed_order("
-        "account_hash, preview_id) to execute that exact order. To replace "
-        "an existing order, call preview_replacement_order(account_hash, "
-        "order_id, replacement_order) and then replace_previewed_order("
-        "account_hash, preview_id). Replacement previews are bound to their "
+        "All order submission is two-step and human-approved: call the matching "
+        "preview_* tool (e.g. preview_equity_order) to get a preview_id and "
+        "Schwab's projected order details, then call stage_preview_order("
+        "account_hash, preview_id) to stage that exact order for human review "
+        "and approval (it is only submitted to Schwab if the account owner "
+        "approves). To replace an existing order, call preview_replacement_order("
+        "account_hash, order_id, replacement_order) and then "
+        "stage_replacement_order(account_hash, preview_id) to stage the "
+        "replacement for human approval. Replacement previews are bound to their "
         "target order and only accept one complete single-leg equity, option, "
         "or equity trailing-stop description."
     ),
@@ -115,9 +117,9 @@ ORDER_TYPES: dict[str, Any] = {
     },
     "replacement_orders": {
         "SINGLE": {
-            "description": "Replace one existing pending order with a new single order specification",
+            "description": "Stage a replacement for one existing pending order with a new single order specification",
             "preview_tool": "preview_replacement_order",
-            "execute_tool": "replace_previewed_order",
+            "stage_tool": "stage_replacement_order",
             "supported_assets": ["EQUITY", "OPTION"],
             "supports_trailing_stop": True,
             "supports_composites": False,

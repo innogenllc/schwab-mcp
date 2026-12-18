@@ -407,7 +407,7 @@ class TestCancelOrder:
 
         client = DummyClient()
         ctx = make_ctx(client)
-        result = run(orders.cancel_order(ctx, "hash123", "order456"))
+        result = run(orders.stage_order_cancellation(ctx, "hash123", "order456"))
 
         assert len(calls) == 2
         assert calls[0]["func"] == client.cancel_order
@@ -455,7 +455,7 @@ class TestCancelOrder:
 
         client = DummyClient()
         ctx = make_ctx(client)
-        result = run(orders.cancel_order(ctx, "hash123", "order456"))
+        result = run(orders.stage_order_cancellation(ctx, "hash123", "order456"))
 
         assert result == {
             "orderId": "order456",
@@ -483,14 +483,14 @@ class TestCancelOrder:
         ctx = make_ctx(client)
 
         with pytest.raises(SchwabAPIError):
-            run(orders.cancel_order(ctx, "hash123", "order456"))
+            run(orders.stage_order_cancellation(ctx, "hash123", "order456"))
 
         # Only cancel_order was called, not get_order
         assert len(calls) == 1
 
 
-class TestPlacePreviewedOrder:
-    """Tests for the place_previewed_order tool (Phase 3)."""
+class TestStagePreviewOrder:
+    """Tests for the stage_preview_order tool."""
 
     @pytest.fixture
     def account_hash(self):
@@ -563,7 +563,7 @@ class TestPlacePreviewedOrder:
             AsyncMock(return_value=ApprovalDecision.APPROVED),
         )
 
-        result = run(orders.place_previewed_order(ctx, account_hash, preview_id))
+        result = run(orders.stage_preview_order(ctx, account_hash, preview_id))
 
         assert result == orders._prune_order(placed_order)
         assert len(calls) == 2
@@ -614,7 +614,7 @@ class TestPlacePreviewedOrder:
             AsyncMock(return_value=ApprovalDecision.APPROVED),
         )
 
-        result = run(orders.place_previewed_order(ctx, account_hash, preview_id))
+        result = run(orders.stage_preview_order(ctx, account_hash, preview_id))
 
         assert result == {
             "orderId": "42",
@@ -643,7 +643,7 @@ class TestPlacePreviewedOrder:
             AsyncMock(return_value=ApprovalDecision.APPROVED),
         )
 
-        result = run(orders.place_previewed_order(ctx, account_hash, preview_id))
+        result = run(orders.stage_preview_order(ctx, account_hash, preview_id))
 
         assert result == {"location": "https://api.schwabapi.com/orders/123"}
         assert len(calls) == 1
@@ -689,7 +689,7 @@ class TestPlacePreviewedOrder:
         )
 
         with pytest.raises(expected_exception, match=message):
-            run(orders.place_previewed_order(ctx, account_hash, preview_id))
+            run(orders.stage_preview_order(ctx, account_hash, preview_id))
 
         assert [record.getMessage() for record in caplog.records] == [log_message]
 
@@ -706,11 +706,11 @@ class TestPlacePreviewedOrder:
         )
 
         with pytest.raises(PermissionError):
-            run(orders.place_previewed_order(ctx, account_hash, preview_id))
+            run(orders.stage_preview_order(ctx, account_hash, preview_id))
 
         # Entry already consumed — must raise ValueError, not re-trigger approval
         with pytest.raises(ValueError, match="not found or expired"):
-            run(orders.place_previewed_order(ctx, account_hash, preview_id))
+            run(orders.stage_preview_order(ctx, account_hash, preview_id))
 
     def test_account_hash_mismatch_checked_before_approval(self, monkeypatch, account_hash, order_spec):
         """Mismatched account_hash raises ValueError before run_approval is called."""
@@ -725,7 +725,7 @@ class TestPlacePreviewedOrder:
         monkeypatch.setattr(orders_mod, "run_approval", fake_run_approval)
 
         with pytest.raises(ValueError, match="Account hash mismatch"):
-            run(orders.place_previewed_order(ctx, "WRONG_HASH", preview_id))
+            run(orders.stage_preview_order(ctx, "WRONG_HASH", preview_id))
 
     def test_unknown_preview_id_raises_value_error(self, account_hash):
         """Unknown preview_id raises ValueError immediately."""
@@ -733,7 +733,7 @@ class TestPlacePreviewedOrder:
         ctx = make_ctx(client)
 
         with pytest.raises(ValueError, match="not found or expired"):
-            run(orders.place_previewed_order(ctx, account_hash, "deadbeef"))
+            run(orders.stage_preview_order(ctx, account_hash, "deadbeef"))
 
     def test_approval_request_includes_summary(self, monkeypatch, account_hash, order_spec):
         """The ApprovalRequest sent to run_approval contains the human-readable summary."""
@@ -751,10 +751,10 @@ class TestPlacePreviewedOrder:
         monkeypatch.setattr(orders_mod, "run_approval", fake_run_approval)
 
         with pytest.raises(PermissionError):
-            run(orders.place_previewed_order(ctx, account_hash, preview_id))
+            run(orders.stage_preview_order(ctx, account_hash, preview_id))
 
         req = captured_request[0]
-        assert req.tool_name == "place_previewed_order"
+        assert req.tool_name == "stage_preview_order"
         assert req.arguments["original_tool"] == "preview_equity_order"
         assert "BUY 100 AAPL" in req.arguments["order_summary"]
         assert req.arguments["preview_id"] == preview_id
@@ -1696,7 +1696,7 @@ class TestPreviewReplacementOrder:
         monkeypatch.setattr(orders, "call", fake_call)
         monkeypatch.setattr(orders, "run_approval", fake_run_approval)
 
-        result = run(orders.replace_previewed_order(ctx, "acc123", preview_id))
+        result = run(orders.stage_replacement_order(ctx, "acc123", preview_id))
 
         assert result == {"orderId": "new-order-10", "status": "WORKING"}
         assert calls[0]["func"] == client.replace_order
@@ -1704,7 +1704,7 @@ class TestPreviewReplacementOrder:
         assert calls[0]["kwargs"]["order_id"] == "order-9"
         assert calls[0]["kwargs"]["order_spec"] == spec
         request = approval_requests[0]
-        assert request.tool_name == "replace_previewed_order"
+        assert request.tool_name == "stage_replacement_order"
         assert request.arguments["target_order_id"] == "order-9"
         assert request.arguments["order_summary"] == "BUY 100 AAPL LIMIT @ $150.00"
 
@@ -1736,7 +1736,7 @@ class TestPreviewReplacementOrder:
         monkeypatch.setattr(orders, "call", fake_call)
         monkeypatch.setattr(orders, "run_approval", fake_run_approval)
 
-        assert run(orders.replace_previewed_order(ctx, "acc123", preview_id)) == {
+        assert run(orders.stage_replacement_order(ctx, "acc123", preview_id)) == {
             "orderId": "new-order-10",
             "accountHash": "acc123",
             "note": "Order replaced; status fetch failed",
@@ -1772,21 +1772,22 @@ class TestPreviewReplacementOrder:
         monkeypatch.setattr(orders, "call", fail_call)
 
         with pytest.raises(error):
-            run(orders.replace_previewed_order(ctx, "acc123", preview_id))
+            run(orders.stage_replacement_order(ctx, "acc123", preview_id))
 
 
 def test_registers_replacement_tools_with_write_annotations():
-    """Replacement preview and executor register in the appropriate tool groups."""
+    """Order staging tools register in the write group with non-destructive hints."""
     server = MCPServer(name="orders")
     orders.register(server, allow_write=True)
     tools = {tool.name: tool for tool in server._tool_manager.list_tools()}
 
     assert "preview_replacement_order" in tools
-    assert "replace_previewed_order" in tools
-    annotations = tools["replace_previewed_order"].annotations
-    assert annotations is not None
-    assert annotations.read_only_hint is False
-    assert annotations.destructive_hint is True
+    for tool_name in ("stage_preview_order", "stage_replacement_order", "stage_order_cancellation"):
+        assert tool_name in tools
+        annotations = tools[tool_name].annotations
+        assert annotations is not None
+        assert annotations.read_only_hint is False
+        assert annotations.destructive_hint is False
 
 
 class TestPreviewEquityOrder:

@@ -103,7 +103,7 @@ _ALL_TOOLS = sorted(tool.name for tool in run(_production_server().list_tools())
 
 
 def test_sweep_covers_read_write_and_technical_tools() -> None:
-    assert {"get_order", "cancel_order", "place_previewed_order", "preview_bracket_order"} <= set(_ALL_TOOLS)
+    assert {"get_order", "stage_order_cancellation", "stage_preview_order", "preview_bracket_order"} <= set(_ALL_TOOLS)
     assert "get_datetime" in _ALL_TOOLS
     assert len(_ALL_TOOLS) >= 30
 
@@ -206,9 +206,9 @@ def test_read_tool_refuses_unknown_argument_and_still_reads(harness: Harness) ->
 
 
 def test_write_tool_refuses_unknown_argument_before_approval(harness: Harness) -> None:
-    harness.refused("cancel_order", {"account_hash": ACCOUNT, "order_id": "1", "force": True}, "force")
+    harness.refused("stage_order_cancellation", {"account_hash": ACCOUNT, "order_id": "1", "force": True}, "force")
 
-    result = harness.call("cancel_order", {"account_hash": ACCOUNT, "order_id": "1"})
+    result = harness.call("stage_order_cancellation", {"account_hash": ACCOUNT, "order_id": "1"})
 
     assert not result.is_error
     assert len(harness.approvals.requests) == 1

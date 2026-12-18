@@ -754,7 +754,7 @@ def test_authorized_user_ids_returns_empty_frozenset_for_empty_list() -> None:
 @pytest.mark.parametrize(
     ("suffix", "expected"), [("A1B2", "Example Brokerage"), ("C3D4", "…A1B2 (no configured name)")]
 )
-@pytest.mark.parametrize("tool_name", ["place_previewed_order", "replace_previewed_order", "cancel_order"])
+@pytest.mark.parametrize("tool_name", ["stage_preview_order", "stage_replacement_order", "stage_order_cancellation"])
 @pytest.mark.parametrize("decision", list(ApprovalDecision))
 @pytest.mark.anyio
 async def test_account_name_survives_approval_decision(
@@ -775,7 +775,7 @@ async def test_account_name_survives_approval_decision(
     channel.send.return_value = message
     mgr._channel = channel
     account_hash = "0123456789ABCDEFA1B2"
-    argument = repr(account_hash) if tool_name == "cancel_order" else account_hash
+    argument = repr(account_hash) if tool_name == "stage_order_cancellation" else account_hash
     request = make_request(tool_name=tool_name, arguments={"account_hash": argument})
 
     approval = asyncio.create_task(mgr.require(request))

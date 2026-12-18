@@ -1112,8 +1112,8 @@ def _validate_combo_leg(leg: Any, index: int) -> tuple[str, str, int]:
 
 def _preview_action(account_hash: str, preview_id: str) -> str:
     return (
-        f"Call place_previewed_order(account_hash='{account_hash}', "
-        f"preview_id='{preview_id}') to execute this exact order."
+        f"Call stage_preview_order(account_hash='{account_hash}', "
+        f"preview_id='{preview_id}') to stage this exact order for human approval."
     )
 
 
@@ -1149,10 +1149,10 @@ async def _finalize_preview(
 
 
 def _replacement_preview_action(account_hash: str, preview_id: str) -> str:
-    """Describe how to execute a replacement preview after review."""
+    """Describe how to stage a replacement preview for human approval."""
     return (
-        f"Call replace_previewed_order(account_hash='{account_hash}', "
-        f"preview_id='{preview_id}') to replace the bound order."
+        f"Call stage_replacement_order(account_hash='{account_hash}', "
+        f"preview_id='{preview_id}') to stage this replacement for human approval."
     )
 
 
@@ -1260,18 +1260,27 @@ async def get_orders(
     return result if verbose else _prune_orders(result)
 
 
-async def cancel_order(
+async def stage_order_cancellation(
     ctx: SchwabContext,
     account_hash: Annotated[str, "Account hash for the Schwab account"],
     order_id: Annotated[str, "Order ID to cancel"],
 ) -> JSONType:
-    """Cancels a pending order. Cannot cancel executed/terminal orders. Params: account_hash, order_id. Returns updated order details (compact/pruned, same shape as get_order) after cancellation; falls back to a minimal {orderId, status, note} payload if the post-cancel status fetch fails or returns no data. *Write operation.*"""
+    """Stages a cancellation request for a pending order in the human approval
+    queue (Discord or Signal). This tool does not directly cancel an order; it
+    queues the cancellation request for the account owner to review and
+    explicitly approve or deny. Only if the reviewer approves will the server
+    cancel the order at Schwab (executed/terminal orders cannot be canceled).
+    Params: account_hash, order_id. If approved, returns updated order details
+    (compact/pruned, same shape as get_order) after cancellation; falls back to
+    a minimal {orderId, status, note} payload if the post-cancel status fetch
+    fails or returns no data.
+    """
     validate_identifier(account_hash, "account_hash")
     validate_identifier(order_id, "order_id")
 
     request = ApprovalRequest(
         id=str(uuid.uuid4()),
-        tool_name="cancel_order",
+        tool_name="stage_order_cancellation",
         request_id=ctx.request_id,
         client_id=ctx.client_id,
         arguments={"account_hash": repr(account_hash), "order_id": repr(order_id)},
@@ -1279,9 +1288,9 @@ async def cancel_order(
     decision = await run_approval(ctx, request)
     if decision is not ApprovalDecision.APPROVED:
         message = (
-            "Write operation for tool 'cancel_order' denied by reviewer."
+            "Write operation for tool 'stage_order_cancellation' denied by reviewer."
             if decision is ApprovalDecision.DENIED
-            else "Approval request for tool 'cancel_order' expired."
+            else "Approval request for tool 'stage_order_cancellation' expired."
         )
         logger.warning(message)
         if decision is ApprovalDecision.DENIED:
@@ -1397,8 +1406,8 @@ async def preview_equity_order(
 ) -> JSONType:
     """Preview an equity order without placing it. Returns Schwab's projected
     order details (validation results, commission/fees) plus a preview_id.
-    Call place_previewed_order(account_hash, preview_id) to execute this
-    exact order. Params: same as this order shape's fields below.
+    Call stage_preview_order(account_hash, preview_id) to stage this exact
+    order for human approval. Params: same as this order shape's fields below.
     """
     order_spec_dict = _prepare_equity_order(
         symbol, quantity, instruction, order_type, price, stop_price, session, duration
@@ -1425,8 +1434,8 @@ async def preview_option_order(
 ) -> JSONType:
     """Preview an option order without placing it. Returns Schwab's projected
     order details (validation results, commission/fees) plus a preview_id.
-    Call place_previewed_order(account_hash, preview_id) to execute this
-    exact order. Params: same as this order shape's fields below.
+    Call stage_preview_order(account_hash, preview_id) to stage this exact
+    order for human approval. Params: same as this order shape's fields below.
     """
     order_spec_dict = _prepare_option_order(symbol, quantity, instruction, order_type, price, session, duration)
     return await _finalize_preview(ctx, account_hash, order_spec_dict, "preview_option_order")
@@ -1454,8 +1463,8 @@ async def preview_equity_trailing_stop_order(
 ) -> JSONType:
     """Preview a trailing stop order without placing it. Returns Schwab's projected
     order details (validation results, commission/fees) plus a preview_id.
-    Call place_previewed_order(account_hash, preview_id) to execute this
-    exact order. Params: same as this order shape's fields below.
+    Call stage_preview_order(account_hash, preview_id) to stage this exact
+    order for human approval. Params: same as this order shape's fields below.
     """
     order_spec_dict = _prepare_trailing_stop_order(
         symbol, quantity, instruction, trail_offset, trail_type, session, duration
@@ -1487,8 +1496,8 @@ async def preview_oco_order(
 ) -> JSONType:
     """Preview an OCO order without placing it. Returns Schwab's projected
     order details (validation results, commission/fees) plus a preview_id.
-    Call place_previewed_order(account_hash, preview_id) to execute this
-    exact order. Params: same as this order shape's fields below.
+    Call stage_preview_order(account_hash, preview_id) to stage this exact
+    order for human approval. Params: same as this order shape's fields below.
     """
     order_spec_dict = _prepare_oco_order(
         cast(dict[str, Any], first_order),
@@ -1526,8 +1535,8 @@ async def preview_trigger_order(
 ) -> JSONType:
     """Preview a trigger order without placing it. Returns Schwab's projected
     order details (validation results, commission/fees) plus a preview_id.
-    Call place_previewed_order(account_hash, preview_id) to execute this
-    exact order. Params: same as this order shape's fields below.
+    Call stage_preview_order(account_hash, preview_id) to stage this exact
+    order for human approval. Params: same as this order shape's fields below.
     """
     order_spec_dict = _prepare_trigger_order(
         cast(dict[str, Any], entry_order),
@@ -1582,8 +1591,8 @@ async def preview_bracket_order(
 ) -> JSONType:
     """Preview a bracket order without placing it. Returns Schwab's projected
     order details (validation results, commission/fees) plus a preview_id.
-    Call place_previewed_order(account_hash, preview_id) to execute this
-    exact order. Params: same as this order shape's fields below.
+    Call stage_preview_order(account_hash, preview_id) to stage this exact
+    order for human approval. Params: same as this order shape's fields below.
 
     loss_price defaults to building a STOP exit order (trigger price) unless
     loss_type overrides it to STOP_LIMIT or LIMIT, in which case loss_price is
@@ -1641,8 +1650,8 @@ async def preview_option_combo_order(
 ) -> JSONType:
     """Preview a multi-leg option combo order without placing it. Returns Schwab's
     projected order details (validation results, commission/fees) plus a preview_id.
-    Call place_previewed_order(account_hash, preview_id) to execute this
-    exact order. Params: same as this order shape's fields below.
+    Call stage_preview_order(account_hash, preview_id) to stage this exact
+    order for human approval. Params: same as this order shape's fields below.
     """
     order_spec_dict = _prepare_option_combo_order(
         legs, order_type, price, session, duration, complex_order_strategy_type
@@ -1661,12 +1670,12 @@ async def preview_replacement_order(
         "Only one equity, option, or equity trailing-stop order is supported; composites are not supported.",
     ],
 ) -> JSONType:
-    """Preview a replacement for one existing order without writing it.
+    """Preview a replacement for one existing order without submitting it.
 
     The replacement description is validated and built through the same typed
     order builders used by other order tools. The returned preview_id is bound
-    to both the account and target order and can only be executed by
-    replace_previewed_order.
+    to both the account and target order and can only be staged for human
+    approval by stage_replacement_order.
     """
     validate_identifier(account_hash, "account_hash")
     normalized_order_id = validate_identifier(order_id.strip(), "order_id")
@@ -1690,26 +1699,30 @@ async def preview_replacement_order(
     }
 
 
-async def place_previewed_order(
+async def stage_preview_order(
     ctx: SchwabContext,
     account_hash: Annotated[str, "Account hash for the Schwab account"],
     preview_id: Annotated[str, "Preview ID returned by a preview_* tool"],
 ) -> JSONType:
-    """Places a previously previewed order using its exact cached order
-    specification (no re-derivation from parameters). Call a preview_*
-    tool first to get a preview_id, review the projected order details,
-    then call this tool to execute. Previews expire after 10 minutes and
-    are single-use. Returns updated order details (compact/pruned, same
-    shape as get_order) after placement; falls back to a minimal
-    {orderId, accountHash, note} payload if the post-placement status fetch
-    fails or returns no data. *Write operation.*
+    """Stages a previously previewed order for human review and approval using
+    its exact cached order specification (no re-derivation from parameters).
+    This tool does not directly place or execute an order; it queues the exact
+    previewed order for the account owner to review and explicitly approve or
+    deny in the configured approval channel (Discord or Signal). Only if the
+    reviewer approves will the server submit the order to Schwab. Call a
+    preview_* tool first to get a preview_id, review the projected order
+    details, then call this tool to stage it for approval. Previews expire
+    after 10 minutes and are single-use. If approved, returns updated order
+    details (compact/pruned, same shape as get_order); falls back to a minimal
+    {orderId, accountHash, note} payload if the post-approval status fetch
+    fails or returns no data.
     """
-    ensure_approval_capacity(ctx, "place_previewed_order")
+    ensure_approval_capacity(ctx, "stage_preview_order")
     entry = ctx.previews.pop(preview_id, account_hash, operation=PreviewOperation.PLACE_ORDER)
 
     request = ApprovalRequest(
         id=str(uuid.uuid4()),
-        tool_name="place_previewed_order",
+        tool_name="stage_preview_order",
         request_id=ctx.request_id,
         client_id=ctx.client_id,
         arguments={
@@ -1741,18 +1754,21 @@ async def place_previewed_order(
     raise TimeoutError(message)
 
 
-async def replace_previewed_order(
+async def stage_replacement_order(
     ctx: SchwabContext,
     account_hash: Annotated[str, "Account hash for the Schwab account"],
     preview_id: Annotated[str, "Replacement preview ID returned by preview_replacement_order"],
 ) -> JSONType:
-    """Replace the exact order bound to a reviewed replacement preview.
-
-    The replacement preview expires after 10 minutes and is single-use.
-    Approval is requested only after the account, operation, and target order
-    binding have been validated.
+    """Stages a reviewed replacement order for human review and approval, bound
+    to its exact target order. This tool does not directly replace or execute
+    an order; it queues the exact cached replacement specification for the
+    account owner to review and explicitly approve or deny in the configured
+    approval channel (Discord or Signal). Only if the reviewer approves will
+    the server submit the replacement to Schwab. The replacement preview
+    expires after 10 minutes and is single-use. Approval is requested only
+    after the account, operation, and target order binding have been validated.
     """
-    ensure_approval_capacity(ctx, "replace_previewed_order")
+    ensure_approval_capacity(ctx, "stage_replacement_order")
     entry = ctx.previews.pop(preview_id, account_hash, operation=PreviewOperation.REPLACE_ORDER)
     target_order_id = entry.target_order_id.strip() if entry.target_order_id is not None else None
     if not target_order_id:
@@ -1760,7 +1776,7 @@ async def replace_previewed_order(
 
     request = ApprovalRequest(
         id=str(uuid.uuid4()),
-        tool_name="replace_previewed_order",
+        tool_name="stage_replacement_order",
         request_id=ctx.request_id,
         client_id=ctx.client_id,
         arguments={
@@ -1825,26 +1841,26 @@ def register(
 
     register_tool(
         server,
-        cancel_order,
+        stage_order_cancellation,
         write=False,
-        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False),
         result_transform=result_transform,
     )
 
-    # place_previewed_order builds its own ApprovalRequest (with the
+    # stage_preview_order builds its own ApprovalRequest (with the
     # cached human-readable summary) instead of a raw argument dump, so
     # it must bypass register_tool's automatic write=True wrapping.
     register_tool(
         server,
-        place_previewed_order,
+        stage_preview_order,
         write=False,
-        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False),
         result_transform=result_transform,
     )
     register_tool(
         server,
-        replace_previewed_order,
+        stage_replacement_order,
         write=False,
-        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False),
         result_transform=result_transform,
     )

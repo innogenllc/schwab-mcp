@@ -65,9 +65,8 @@ def test_server_defaults_to_read_only(cli_server_capture, cli_runner):
     assert captured["use_json"] is False
 
 
-def test_server_enables_write_mode_when_flag_set(cli_server_capture, cli_runner):
-    """Enable write mode when the bypass flag is supplied."""
-    captured = cli_server_capture
+def test_server_rejects_removed_bypass_flag(cli_runner):
+    """Reject the removed --jesus-take-the-wheel bypass option."""
     result = cli_runner.invoke(
         cli.cli,
         [
@@ -78,14 +77,11 @@ def test_server_enables_write_mode_when_flag_set(cli_server_capture, cli_runner)
             "secret",
             "--jesus-take-the-wheel",
         ],
-        catch_exceptions=False,
     )
 
-    assert result.exit_code == 0
-    assert captured["allow_write"] is True
-    assert isinstance(captured["approval_manager"], NoOpApprovalManager)
-    assert captured["easy_client_kwargs"]["max_token_age"] == cli.TOKEN_MAX_AGE_SECONDS
-    assert captured["use_json"] is False
+    assert result.exit_code == 2
+    assert "No such option" in result.output
+    assert "--jesus-take-the-wheel" in result.output
 
 
 def test_server_enables_write_mode_with_discord(monkeypatch, cli_server_capture, cli_runner):
@@ -493,64 +489,6 @@ def test_server_exits_when_approver_list_empty(monkeypatch, cli_server_capture, 
 
 
 # ---------------------------------------------------------------------------
-# --jesus-take-the-wheel + discord token warning
-# ---------------------------------------------------------------------------
-
-
-def test_server_warns_when_jesus_flag_and_discord_token_both_set(
-    monkeypatch,
-    cli_server_capture,
-    cli_runner,
-):
-    """--jesus-take-the-wheel with a Discord token emits a bypass warning."""
-    result = cli_runner.invoke(
-        cli.cli,
-        [
-            "server",
-            "--client-id",
-            "client",
-            "--client-secret",
-            "secret",
-            "--jesus-take-the-wheel",
-            "--discord-token",
-            "tok",
-        ],
-        catch_exceptions=False,
-    )
-
-    assert result.exit_code == 0
-    # Warning goes to stderr
-    assert "bypasses configured approvals" in (result.output + (result.stderr or ""))
-
-
-def test_server_warns_when_jesus_flag_and_signal_configured(
-    monkeypatch,
-    cli_server_capture,
-    cli_runner,
-):
-    """--jesus-take-the-wheel with Signal options emits the bypass warning too."""
-    result = cli_runner.invoke(
-        cli.cli,
-        [
-            "server",
-            "--client-id",
-            "client",
-            "--client-secret",
-            "secret",
-            "--jesus-take-the-wheel",
-            "--signal-account",
-            "+15555550100",
-            "--signal-approver",
-            "+15555550199",
-        ],
-        catch_exceptions=False,
-    )
-
-    assert result.exit_code == 0
-    assert "bypasses configured approvals" in (result.output + (result.stderr or ""))
-
-
-# ---------------------------------------------------------------------------
 # Server run exception handling
 # ---------------------------------------------------------------------------
 
@@ -677,7 +615,7 @@ def _server_args(token_path: Path, *options: str) -> list[str]:
 def _approval_request() -> ApprovalRequest:
     return ApprovalRequest(
         id="approval-1",
-        tool_name="cancel_order",
+        tool_name="stage_order_cancellation",
         request_id="request-1",
         client_id=None,
         arguments={"order_id": "123"},
@@ -700,40 +638,13 @@ def test_cli_server_default_is_read_only_with_real_policy_and_manager(
     assert captured["allow_write"] is False
     assert captured["transport"] == "stdio"
     assert "preview_equity_order" in captured["registered_tools"]
-    assert "cancel_order" not in captured["registered_tools"]
-    assert "place_previewed_order" not in captured["registered_tools"]
+    assert "stage_order_cancellation" not in captured["registered_tools"]
+    assert "stage_preview_order" not in captured["registered_tools"]
+    assert "stage_replacement_order" not in captured["registered_tools"]
 
     token_manager = captured["easy_client_kwargs"]["token_manager"]
     assert token_manager.path == str(token_path)
     assert captured["easy_client_kwargs"]["max_token_age"] == cli.TOKEN_MAX_AGE_SECONDS
-
-
-def test_cli_server_bypass_enables_writes_even_with_incomplete_discord_config(
-    cli_runner,
-    isolated_server_cli_environment,
-    sociable_cli_server,
-) -> None:
-    token_path = isolated_server_cli_environment
-    captured = sociable_cli_server
-
-    result = cli_runner.invoke(
-        cli.cli,
-        _server_args(
-            token_path,
-            "--jesus-take-the-wheel",
-            "--discord-channel-id",
-            "777",
-            "--discord-approver",
-            "456",
-        ),
-        catch_exceptions=False,
-    )
-
-    assert result.exit_code == 0
-    assert captured["allow_write"] is True
-    assert {"cancel_order", "place_previewed_order"} <= captured["registered_tools"]
-    assert asyncio.run(captured["approval_manager"].require(_approval_request())) is ApprovalDecision.APPROVED
-    assert "Discord approval configuration is required" not in result.output
 
 
 class _FakeDiscordMessage:
@@ -807,7 +718,9 @@ def test_cli_server_uses_complete_discord_configuration_and_real_approval_manage
 
     assert result.exit_code == 0
     assert captured["allow_write"] is True
-    assert {"cancel_order", "place_previewed_order"} <= captured["registered_tools"]
+    assert {"stage_order_cancellation", "stage_preview_order", "stage_replacement_order"} <= captured[
+        "registered_tools"
+    ]
     assert captured["transport"] == "stdio"
 
     async def observe_pending_approval() -> None:
@@ -909,7 +822,7 @@ def test_discord_account_names_reach_approval_messages(
     async def observe_pending_approval() -> None:
         request = ApprovalRequest(
             id="approval-1",
-            tool_name="cancel_order",
+            tool_name="stage_order_cancellation",
             request_id="request-1",
             client_id=None,
             arguments={"account_hash": "'0123456789ABCDEFA1B2'"},
@@ -938,7 +851,6 @@ def test_discord_account_names_reach_approval_messages(
         ([], "SIGNAL", "Signal"),
         (["--signal-account", "+15555550100", "--signal-approver", "+15555550199"], "DISCORD", "Discord"),
         (["--discord-token", "token", "--discord-channel-id", "789", "--discord-approver", "456"], "SIGNAL", "Signal"),
-        (["--jesus-take-the-wheel"], "DISCORD", "Discord"),
     ],
 )
 def test_unused_account_names_warn_without_selecting_backend(

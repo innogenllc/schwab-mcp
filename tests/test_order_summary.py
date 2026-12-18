@@ -227,7 +227,7 @@ def test_large_summaries_fit_both_backends(fake_call: None, tool: str) -> None:
         )
     )
     request = orders.ApprovalRequest(
-        id="approval", tool_name="place_previewed_order", request_id="req", client_id=None, arguments=arguments
+        id="approval", tool_name="stage_preview_order", request_id="req", client_id=None, arguments=arguments
     )
     assert len(signal._render_body(request)) <= _BODY_LIMIT
 
@@ -278,7 +278,7 @@ def test_approval_request_carries_summary_of_placed_spec(monkeypatch: pytest.Mon
     monkeypatch.setattr(orders, "run_approval", approve)
 
     with pytest.raises(PermissionError):
-        run(orders.place_previewed_order(ctx, ACCOUNT, preview_id))
+        run(orders.stage_preview_order(ctx, ACCOUNT, preview_id))
 
     assert seen["summary"] == orders._spec_summary(spec)
     assert "TSLA" in seen["summary"]

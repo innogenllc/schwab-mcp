@@ -17,7 +17,7 @@ from schwab_mcp.tools import _registration, account, orders
 
 def _request(index: int) -> ApprovalRequest:
     return ApprovalRequest(
-        id=f"approval-{index}", tool_name="cancel_order", request_id="req", client_id=None, arguments={}
+        id=f"approval-{index}", tool_name="stage_order_cancellation", request_id="req", client_id=None, arguments={}
     )
 
 
@@ -84,7 +84,9 @@ def test_discord_labels_client_id_unverified(builder: str) -> None:
 
     with patch("schwab_mcp.approvals.discord._ApprovalClient"):
         manager = DiscordApprovalManager(DiscordApprovalSettings(token="t", channel_id=1, approver_ids=frozenset({2})))
-    request = ApprovalRequest(id="a", tool_name="cancel_order", request_id="r", client_id="spoofable", arguments={})
+    request = ApprovalRequest(
+        id="a", tool_name="stage_order_cancellation", request_id="r", client_id="spoofable", arguments={}
+    )
 
     if builder == "_build_pending_embed":
         embed = manager._build_pending_embed(request)
@@ -168,8 +170,8 @@ def test_verbose_accounts_keep_full_number(account_ctx: Any) -> None:
 @pytest.mark.parametrize(
     ("tool", "operation", "target"),
     [
-        ("place_previewed_order", "PLACE_ORDER", None),
-        ("replace_previewed_order", "REPLACE_ORDER", "order-9"),
+        ("stage_preview_order", "PLACE_ORDER", None),
+        ("stage_replacement_order", "REPLACE_ORDER", "order-9"),
     ],
 )
 def test_cap_refusal_keeps_preview_usable(tool: str, operation: str, target: str | None) -> None:

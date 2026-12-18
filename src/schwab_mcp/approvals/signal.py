@@ -354,12 +354,13 @@ class SignalApprovalManager(ApprovalManager):
 def _decode_arguments(arguments: Mapping[str, str]) -> dict[str, Any]:
     """Decode the argument values the approval request actually carries.
 
-    Auto-wrapped write tools (``cancel_order``) go through `_format_argument`
+    Auto-wrapped write tools go through `_format_argument`
     in `tools/_registration.py`, which encodes each value with ``repr()`` and
     truncates at 256 chars; ``ast.literal_eval`` reverses the repr. Tools that
-    build their own request (``place_previewed_order`` in `tools/orders.py`)
-    pass plain strings, and truncated reprs don't parse; both fall back to the
-    raw string so a single odd value never sinks the whole renderer.
+    build their own request (``stage_preview_order``, ``stage_order_cancellation``
+    in `tools/orders.py`) pass plain or repr-encoded strings, and truncated reprs
+    don't parse; both fall back to the raw string so a single odd value never
+    sinks the whole renderer.
     """
     decoded: dict[str, Any] = {}
     for name, raw in arguments.items():
@@ -406,7 +407,7 @@ def _account_label(account_value: Any, account_names: Mapping[str, str]) -> str:
     return f"account …{last4}"
 
 
-def _render_cancel_order(args: Mapping[str, Any], account_names: Mapping[str, str]) -> str:
+def _render_stage_order_cancellation(args: Mapping[str, Any], account_names: Mapping[str, str]) -> str:
     order_id = args.get("order_id")
     # Like account_hash, order_id goes into the request path verbatim; only
     # summarize plain ASCII digits so the prompt cannot misrepresent the
@@ -417,7 +418,7 @@ def _render_cancel_order(args: Mapping[str, Any], account_names: Mapping[str, st
     return f"cancel order {order_id or '?'} in {account}."
 
 
-def _render_place_previewed_order(args: Mapping[str, Any], account_names: Mapping[str, str]) -> str:
+def _render_stage_preview_order(args: Mapping[str, Any], account_names: Mapping[str, str]) -> str:
     summary = args.get("order_summary") or "?"
     original_tool = args.get("original_tool") or "a preview tool"
     account = _account_label(args.get("account_hash"), account_names)
@@ -427,8 +428,8 @@ def _render_place_previewed_order(args: Mapping[str, Any], account_names: Mappin
 
 
 _TOOL_RENDERERS: Mapping[str, Any] = {
-    "place_previewed_order": _render_place_previewed_order,
-    "cancel_order": _render_cancel_order,
+    "stage_preview_order": _render_stage_preview_order,
+    "stage_order_cancellation": _render_stage_order_cancellation,
 }
 
 

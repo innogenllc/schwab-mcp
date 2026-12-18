@@ -142,7 +142,7 @@ def assert_approval_request(
 ) -> None:
     assert len(approval_manager.requests) == 1
     request = approval_manager.requests[0]
-    assert request.tool_name == "place_previewed_order"
+    assert request.tool_name == "stage_preview_order"
     assert request.arguments == {
         "original_tool": "preview_equity_order",
         "order_summary": "SINGLE BUY 3 MSFT EQUITY MARKET session=NORMAL duration=DAY",
@@ -165,13 +165,13 @@ def test_approved_equity_preview_places_once_and_returns_order_status() -> None:
 
     assert preview["preview"] == PREVIEW_PAYLOAD
     assert preview["action"] == (
-        f"Call place_previewed_order(account_hash='{ACCOUNT_HASH}', preview_id='{preview_id}') "
-        "to execute this exact order."
+        f"Call stage_preview_order(account_hash='{ACCOUNT_HASH}', preview_id='{preview_id}') "
+        "to stage this exact order for human approval."
     )
     assert client.preview_submissions == [(ACCOUNT_HASH, EXPECTED_ORDER_SPEC)]
     assert client.instrument_lookups == [SYMBOL]
 
-    result = run(orders.place_previewed_order(ctx, ACCOUNT_HASH, preview_id))
+    result = run(orders.stage_preview_order(ctx, ACCOUNT_HASH, preview_id))
 
     assert result == {
         "orderId": int(ORDER_ID),
@@ -197,7 +197,7 @@ def test_approved_equity_preview_places_once_and_returns_order_status() -> None:
     assert_approval_request(approval_manager, preview_id)
 
     with pytest.raises(ValueError, match="not found or expired"):
-        run(orders.place_previewed_order(ctx, ACCOUNT_HASH, preview_id))
+        run(orders.stage_preview_order(ctx, ACCOUNT_HASH, preview_id))
 
     assert len(approval_manager.requests) == 1
     assert client.placed_submissions == [(ACCOUNT_HASH, EXPECTED_ORDER_SPEC)]
@@ -217,14 +217,14 @@ def test_wrong_account_cannot_place_equity_preview_or_consume_it() -> None:
     preview_id = preview["preview_id"]
 
     with pytest.raises(ValueError, match="Account hash mismatch"):
-        run(orders.place_previewed_order(ctx, "wrong-account", preview_id))
+        run(orders.stage_preview_order(ctx, "wrong-account", preview_id))
 
     assert client.placed_submissions == []
     assert client.status_lookups == []
     assert approval_manager.requests == []
     assert events == ["instrument_resolved", "preview_submitted"]
 
-    result = run(orders.place_previewed_order(ctx, ACCOUNT_HASH, preview_id))
+    result = run(orders.stage_preview_order(ctx, ACCOUNT_HASH, preview_id))
 
     assert result["orderId"] == int(ORDER_ID)
     assert result["status"] == "WORKING"
@@ -269,13 +269,13 @@ def test_rejected_equity_preview_does_not_place_and_cannot_be_retried(
 
     assert preview["preview"] == PREVIEW_PAYLOAD
     assert preview["action"].startswith(
-        f"Call place_previewed_order(account_hash='{ACCOUNT_HASH}', preview_id='{preview_id}')"
+        f"Call stage_preview_order(account_hash='{ACCOUNT_HASH}', preview_id='{preview_id}')"
     )
     assert client.preview_submissions == [(ACCOUNT_HASH, EXPECTED_ORDER_SPEC)]
     assert client.instrument_lookups == [SYMBOL]
 
     with pytest.raises(error, match=message):
-        run(orders.place_previewed_order(ctx, ACCOUNT_HASH, preview_id))
+        run(orders.stage_preview_order(ctx, ACCOUNT_HASH, preview_id))
 
     assert_approval_request(approval_manager, preview_id)
     assert client.placed_submissions == []
@@ -283,7 +283,7 @@ def test_rejected_equity_preview_does_not_place_and_cannot_be_retried(
     assert events == ["instrument_resolved", "preview_submitted", "approval_requested"]
 
     with pytest.raises(ValueError, match="not found or expired"):
-        run(orders.place_previewed_order(ctx, ACCOUNT_HASH, preview_id))
+        run(orders.stage_preview_order(ctx, ACCOUNT_HASH, preview_id))
 
     assert len(approval_manager.requests) == 1
     assert client.placed_submissions == []

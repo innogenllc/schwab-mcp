@@ -73,19 +73,20 @@ compact defaults with `verbose=True` escape hatches where response size matters.
     quantities, instructions, sessions and option-combo legs before any call;
     combo orders accept only NET_CREDIT/NET_DEBIT (price required) or
     NET_ZERO/MARKET (no price), and the nested `_OrderDescInput` schema is
-    closed so unknown keys are refused at the MCP boundary. `place_previewed_order()` consumes only PLACE_ORDER entries,
+    closed so unknown keys are refused at the MCP boundary. `stage_preview_order()` consumes only PLACE_ORDER entries,
     while `preview_replacement_order()` caches a typed single-leg replacement
-    bound to an existing order and `replace_previewed_order()` consumes only
-    REPLACE_ORDER entries. Both custom executors request approval and return
-    compact post-write order status. Every approval summary is rendered by
+    bound to an existing order and `stage_replacement_order()` consumes only
+    REPLACE_ORDER entries. Both custom staging tools request human approval and return
+    compact post-approval order status. Every approval summary is rendered by
     `_spec_summary()` from the built spec (all legs, nested child orders,
     prices, session, duration) before any API call; values it cannot show
     faithfully fail the preview. Replacement target IDs reject URL-unsafe
     values. A failed
     status fetch, including an HTTP transport failure, preserves the successful
-    write response as a fallback. `cancel_order()` validates both identifiers
+    write response as a fallback. `stage_order_cancellation()` validates both identifiers
     before custom approval and the cancel request, and preserves its fallback
-    when status lookup fails with an API, parsing, or transport error.
+    when status lookup fails with an API, parsing, or transport error. All three
+    staging tools register with `read_only_hint=False, destructive_hint=False`.
 
 ## Integration
 

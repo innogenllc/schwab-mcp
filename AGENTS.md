@@ -195,7 +195,7 @@ def test_get_market_hours_handles_string_inputs(monkeypatch):
 - Store credentials via environment variables or `.env` files
 - Required: `SCHWAB_CLIENT_ID`, `SCHWAB_CLIENT_SECRET`, `SCHWAB_CALLBACK_URL`
 - Never commit tokens from `~/.local/share/schwab-mcp/`
-- Changes enabling `--jesus-take-the-wheel` require documented safeguards
+- All order-action tools (`stage_preview_order`, `stage_replacement_order`, `stage_order_cancellation`) require an explicit Discord or Signal approval backend (there is no approval bypass mode)
 
 ## Commit Message Format
 
